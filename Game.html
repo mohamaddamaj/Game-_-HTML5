@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cyber Runner - HTML5 Game Portfolio</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.55.2/phaser.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Arial', sans-serif;
+        }
+        
+        #game-container {
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        
+        .info-panel {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 12px;
+            max-width: 250px;
+            z-index: 1000;
+        }
+        
+        .info-panel h3 {
+            margin-bottom: 10px;
+            color: #4ade80;
+        }
+        
+        .info-panel ul {
+            list-style: none;
+            line-height: 1.6;
+        }
+        
+        .info-panel li:before {
+            content: "▸ ";
+            color: #4ade80;
+        }
+    </style>
+</head>
+<body>
+    <div class="info-panel">
+        <h3>🎮 Controls</h3>
+        <ul>
+            <li>SPACE / UP: Jump</li>
+            <li>DOWN: Slide</li>
+            <li>Avoid obstacles</li>
+            <li>Collect stars for points</li>
+        </ul>
+        <h3 style="margin-top: 15px;">💡 Features</h3>
+        <ul>
+            <li>Phaser 3 Framework</li>
+            <li>Physics & Collisions</li>
+            <li>Particle Effects</li>
+            <li>State Management</li>
+            <li>Mobile Optimized</li>
+        </ul>
+    </div>
+    <div id="game-container"></div>
+
+    <script>
+        // Game State Manager Class
+        class GameState {
+            constructor() {
+                this.score = 0;
+                this.distance = 0;
+                this.gameSpeed = 3;
+                this.gameOver = false;
+                this.isSliding = false;
+                this.highScore = 0;
+            }
+
+            reset() {
+                this.score = 0;
+                this.distance = 0;
+                this.gameSpeed = 3;
+                this.gameOver = false;
+                this.isSliding = false;
+            }
+
+            updateHighScore() {
+                if (this.score > this.highScore) {
+                    this.highScore = this.score;
+                }
+            }
+        }
+
+        // Main Game Scene
+        class GameScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'GameScene' });
+                this.gameState = new GameState();
+            }
+
+            preload() {
+                // Graphics will be created in create()
+            }
+
+            create() {
+                this.createGraphics();
+                this.createBackground();
+                this.createPlatforms();
+                this.createPlayer();
+                this.createParticles();
+                this.createGroups();
+                this.setupCollisions();
+                this.setupInput();
+                this.createUI();
+                this.startSpawning();
+            }
+
+            createGraphics() {
+                // Create player sprite
+                const playerGraphics = this.add.graphics();
+                playerGraphics.fillStyle(0x00ff88, 1);
+                playerGraphics.fillRoundedRect(0, 0, 40, 50, 5);
+                playerGraphics.fillStyle(0x00ffff, 1);
+                playerGraphics.fillCircle(15, 15, 5);
+                playerGraphics.fillCircle(25, 15, 5);
+                playerGraphics.lineStyle(2, 0x00ffff, 1);
+                playerGraphics.strokeRoundedRect(0, 0, 40, 50, 5);
+                playerGraphics.generateTexture('player', 40, 50);
+                playerGraphics.destroy();
+
+                // Create sliding player sprite
+                const slidingGraphics = this.add.graphics();
+                slidingGraphics.fillStyle(0x00ff88, 1);
+                slidingGraphics.fillRoundedRect(0, 0, 50, 30, 5);
+                slidingGraphics.fillStyle(0x00ffff, 1);
+                slidingGraphics.fillCircle(15, 10, 4);
+                slidingGraphics.fillCircle(25, 10, 4);
+                slidingGraphics.lineStyle(2, 0x00ffff, 1);
+                slidingGraphics.strokeRoundedRect(0, 0, 50, 30, 5);
+                slidingGraphics.generateTexture('player-slide', 50, 30);
+                slidingGraphics.destroy();
+
+                // Create platform sprite
+                const platformGraphics = this.add.graphics();
+                platformGraphics.fillStyle(0x16213e, 1);
+                platformGraphics.fillRect(0, 0, 800, 20);
+                platformGraphics.fillStyle(0x0f3460, 1);
+                for (let i = 0; i < 800; i += 40) {
+                    platformGraphics.fillRect(i, 0, 38, 4);
+                }
+                platformGraphics.generateTexture('platform', 800, 20);
+                platformGraphics.destroy();
+
+                // Create obstacle sprite
+                const obstacleGraphics = this.add.graphics();
+                obstacleGraphics.fillStyle(0xff4757, 1);
+                obstacleGraphics.fillRect(5, 0, 30, 60);
+                obstacleGraphics.fillStyle(0xff6b81, 1);
+                obstacleGraphics.fillRect(0, 55, 40, 5);
+                obstacleGraphics.fillStyle(0xff3838, 1);
+                obstacleGraphics.fillTriangle(20, 0, 10, 10, 30, 10);
+                obstacleGraphics.generateTexture('obstacle', 40, 60);
+                obstacleGraphics.destroy();
+
+                // Create star sprite
+                const starGraphics = this.add.graphics();
+                starGraphics.fillStyle(0xffd93d, 1);
+                starGraphics.fillStar(15, 15, 5, 15, 7);
+                starGraphics.lineStyle(2, 0xffed4e, 1);
+                starGraphics.strokeStar(15, 15, 5, 15, 7);
+                starGraphics.generateTexture('star', 30, 30);
+                starGraphics.destroy();
+            }
+
+            createBackground() {
+                // Create animated background layers
+                for (let i = 0; i < 3; i++) {
+                    const layer = this.add.graphics();
+                    layer.fillStyle(0x0f3460, 0.3 - i * 0.1);
+                    
+                    for (let j = 0; j < 20; j++) {
+                        const x = Phaser.Math.Between(0, 800);
+                        const y = Phaser.Math.Between(0, 600);
+                        const size = Phaser.Math.Between(2, 5);
+                        layer.fillCircle(x, y, size);
+                    }
+                    
+                    this.tweens.add({
+                        targets: layer,
+                        x: -800,
+                        duration: 20000 - i * 5000,
+                        repeat: -1,
+                        ease: 'Linear'
+                    });
+                }
+            }
+
+            createPlatforms() {
+                this.platforms = this.physics.add.staticGroup();
+                const platform = this.platforms.create(400, 580, 'platform');
+                platform.setScale(1).refreshBody();
+            }
+
+            createPlayer() {
+                this.player = this.physics.add.sprite(100, 450, 'player');
+                this.player.setBounce(0);
+                this.player.setCollideWorldBounds(true);
+                this.player.body.setSize(35, 45);
+            }
+
+            createParticles() {
+                this.particles = this.add.particles('star');
+                this.starEmitter = this.particles.createEmitter({
+                    speed: { min: -100, max: 100 },
+                    angle: { min: 0, max: 360 },
+                    scale: { start: 0.5, end: 0 },
+                    blendMode: 'ADD',
+                    lifespan: 600,
+                    gravityY: 200,
+                    on: false
+                });
+            }
+
+            createGroups() {
+                this.obstacles = this.physics.add.group();
+                this.stars = this.physics.add.group();
+            }
+
+            setupCollisions() {
+                this.physics.add.collider(this.player, this.platforms);
+                this.physics.add.collider(this.obstacles, this.platforms);
+                this.physics.add.collider(this.stars, this.platforms);
+                this.physics.add.overlap(this.player, this.obstacles, this.hitObstacle, null, this);
+                this.physics.add.overlap(this.player, this.stars, this.collectStar, null, this);
+            }
+
+            setupInput() {
+                this.cursors = this.input.keyboard.createCursorKeys();
+                
+                // Space key for jump
+                this.input.keyboard.on('keydown-SPACE', () => {
+                    this.jump();
+                });
+
+                // Mobile touch controls
+                this.input.on('pointerdown', (pointer) => {
+                    if (pointer.y < 400) {
+                        this.jump();
+                    } else {
+                        if (!this.gameState.isSliding && this.player.body.touching.down) {
+                            this.slide();
+                        }
+                    }
+                });
+
+                this.input.on('pointerup', () => {
+                    if (this.gameState.isSliding) {
+                        this.unslide();
+                    }
+                });
+            }
+
+            createUI() {
+                this.scoreText = this.add.text(16, 16, 'Score: 0', {
+                    fontSize: '24px',
+                    fill: '#4ade80',
+                    fontStyle: 'bold',
+                    stroke: '#000000',
+                    strokeThickness: 4
+                });
+
+                this.highScoreText = this.add.text(16, 48, 'Best: ' + this.gameState.highScore, {
+                    fontSize: '18px',
+                    fill: '#fbbf24',
+                    stroke: '#000000',
+                    strokeThickness: 3
+                });
+
+                this.distanceText = this.add.text(16, 74, 'Distance: 0m', {
+                    fontSize: '18px',
+                    fill: '#60a5fa',
+                    stroke: '#000000',
+                    strokeThickness: 3
+                });
+            }
+
+            startSpawning() {
+                this.obstacleTimer = this.time.addEvent({
+                    delay: 2000,
+                    callback: this.spawnObstacle,
+                    callbackScope: this,
+                    loop: true
+                });
+
+                this.starTimer = this.time.addEvent({
+                    delay: 3000,
+                    callback: this.spawnStar,
+                    callbackScope: this,
+                    loop: true
+                });
+            }
+
+            update(time, delta) {
+                if (this.gameState.gameOver) {
+                    return;
+                }
+
+                // Update distance
+                this.gameState.distance += delta * 0.01;
+                this.distanceText.setText('Distance: ' + Math.floor(this.gameState.distance) + 'm');
+
+                // Gradually increase difficulty
+                const currentDistance = Math.floor(this.gameState.distance);
+                if (currentDistance > 0 && currentDistance % 100 === 0) {
+                    this.gameState.gameSpeed = Math.min(this.gameState.gameSpeed + 0.05, 8);
+                }
+
+                // Handle sliding
+                if (this.cursors.down.isDown && this.player.body.touching.down && !this.gameState.isSliding) {
+                    this.slide();
+                } else if (this.gameState.isSliding && !this.cursors.down.isDown) {
+                    this.unslide();
+                }
+
+                // Move and clean up obstacles
+                this.obstacles.children.entries.forEach(obstacle => {
+                    obstacle.x -= this.gameState.gameSpeed;
+                    if (obstacle.x < -50) {
+                        obstacle.destroy();
+                    }
+                });
+
+                // Move and clean up stars
+                this.stars.children.entries.forEach(star => {
+                    star.x -= this.gameState.gameSpeed;
+                    star.angle += 2;
+                    if (star.x < -50) {
+                        star.destroy();
+                    }
+                });
+            }
+
+            jump() {
+                if (this.gameState.gameOver) {
+                    this.restartGame();
+                    return;
+                }
+
+                if (this.player.body.touching.down && !this.gameState.isSliding) {
+                    this.player.setVelocityY(-500);
+                    this.gameState.score += 1;
+                    this.scoreText.setText('Score: ' + this.gameState.score);
+                    
+                    // Sound effect simulation with camera shake
+                    this.cameras.main.shake(50, 0.002);
+                }
+            }
+
+            slide() {
+                this.gameState.isSliding = true;
+                this.player.setTexture('player-slide');
+                this.player.body.setSize(45, 25);
+                this.player.body.offset.y = 20;
+            }
+
+            unslide() {
+                this.gameState.isSliding = false;
+                this.player.setTexture('player');
+                this.player.body.setSize(35, 45);
+                this.player.body.offset.y = 0;
+            }
+
+            spawnObstacle() {
+                if (this.gameState.gameOver) return;
+
+                const obstacle = this.obstacles.create(850, 520, 'obstacle');
+                obstacle.setVelocityX(0);
+                obstacle.body.allowGravity = false;
+                obstacle.body.immovable = true;
+            }
+
+            spawnStar() {
+                if (this.gameState.gameOver) return;
+
+                const y = Phaser.Math.Between(300, 450);
+                const star = this.stars.create(850, y, 'star');
+                star.setVelocityX(0);
+                star.body.allowGravity = false;
+                
+                this.tweens.add({
+                    targets: star,
+                    y: y - 20,
+                    duration: 1000,
+                    yoyo: true,
+                    repeat: -1,
+                    ease: 'Sine.easeInOut'
+                });
+            }
+
+            collectStar(player, star) {
+                star.destroy();
+                this.gameState.score += 10;
+                this.scoreText.setText('Score: ' + this.gameState.score);
+
+                // Particle effect
+                this.starEmitter.explode(20, star.x, star.y);
+
+                // Flash effect
+                this.cameras.main.flash(100, 255, 215, 0, false);
+            }
+
+            hitObstacle(player, obstacle) {
+                this.gameState.gameOver = true;
+                this.gameState.updateHighScore();
+                
+                this.physics.pause();
+                this.player.setTint(0xff0000);
+                
+                if (this.obstacleTimer) this.obstacleTimer.remove();
+                if (this.starTimer) this.starTimer.remove();
+
+                this.highScoreText.setText('Best: ' + this.gameState.highScore);
+
+                // Camera shake on collision
+                this.cameras.main.shake(500, 0.01);
+
+                // Game over UI
+                const overlay = this.add.rectangle(400, 300, 800, 600, 0x000000, 0.7);
+                
+                const gameOverText = this.add.text(400, 200, 'GAME OVER', {
+                    fontSize: '64px',
+                    fill: '#ff4757',
+                    fontStyle: 'bold',
+                    stroke: '#000000',
+                    strokeThickness: 8
+                });
+                gameOverText.setOrigin(0.5);
+
+                const finalScore = this.add.text(400, 280, 'Final Score: ' + this.gameState.score, {
+                    fontSize: '32px',
+                    fill: '#ffffff',
+                    stroke: '#000000',
+                    strokeThickness: 6
+                });
+                finalScore.setOrigin(0.5);
+
+                const finalDistance = this.add.text(400, 330, 'Distance: ' + Math.floor(this.gameState.distance) + 'm', {
+                    fontSize: '24px',
+                    fill: '#60a5fa',
+                    stroke: '#000000',
+                    strokeThickness: 4
+                });
+                finalDistance.setOrigin(0.5);
+
+                if (this.gameState.score === this.gameState.highScore && this.gameState.score > 0) {
+                    const newRecord = this.add.text(400, 370, '🏆 NEW RECORD! 🏆', {
+                        fontSize: '28px',
+                        fill: '#fbbf24',
+                        stroke: '#000000',
+                        strokeThickness: 4
+                    });
+                    newRecord.setOrigin(0.5);
+                    
+                    this.tweens.add({
+                        targets: newRecord,
+                        scale: 1.1,
+                        duration: 500,
+                        yoyo: true,
+                        repeat: -1
+                    });
+                }
+
+                const restartText = this.add.text(400, 420, 'Press SPACE or TAP to Restart', {
+                    fontSize: '24px',
+                    fill: '#4ade80',
+                    stroke: '#000000',
+                    strokeThickness: 4
+                });
+                restartText.setOrigin(0.5);
+
+                // Blink animation
+                this.tweens.add({
+                    targets: restartText,
+                    alpha: 0.3,
+                    duration: 500,
+                    yoyo: true,
+                    repeat: -1
+                });
+            }
+
+            restartGame() {
+                this.gameState.reset();
+                this.scene.restart();
+            }
+        }
+
+        // Game configuration
+        const config = {
+            type: Phaser.AUTO,
+            width: 800,
+            height: 600,
+            parent: 'game-container',
+            physics: {
+                default: 'arcade',
+                arcade: {
+                    gravity: { y: 1000 },
+                    debug: false
+                }
+            },
+            scene: GameScene,
+            backgroundColor: '#1a1a2e'
+        };
+
+        const game = new Phaser.Game(config);
+    </script>
+</body>
+</html>
